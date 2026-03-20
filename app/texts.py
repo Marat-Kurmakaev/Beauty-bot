@@ -22,11 +22,27 @@ HELP_TEXT = (
 
 ASK_FULL_NAME = "Введите ваше имя:"
 ASK_PHONE = "Введите номер телефона:"
-ASK_SERVICE = "Какую услугу вы хотите?"
-ASK_PREFERRED_TIME = "Укажите удобную дату и время:"
+ASK_SERVICE = "Выберите услугу:"
+ASK_BOOKING_DATE = "Выберите удобную дату:"
+ASK_BOOKING_TIME = "Выберите свободное время:"
 ASK_COMMENT = (
-    "Добавите комментарий к заявке. "
-    "Если он не нужен, нажмите 'Пропустить'."
+    "Добавьте комментарий к заявке. "
+    "Если он не нужен, нажмите «Пропустить»."
+)
+
+NO_AVAILABLE_DATES_TEXT = (
+    "Свободных дат пока нет. "
+    "Попробуйте позже или выберите другую услугу."
+)
+
+NO_AVAILABLE_TIMES_TEXT = (
+    "На выбранную дату свободных окон нет. "
+    "Выберите другую дату."
+)
+
+TEST_MODE_TEXT = (
+    "Тестовый режим: заявка не сохранена в базу данных. "
+    "Но весь сценарий выбора времени уже работает."
 )
 
 
@@ -45,7 +61,8 @@ def booking_summary_text(data: dict[str, str]) -> str:
         f"Имя: <b>{data['full_name']}</b>\n"
         f"Телефон: <b>{data['phone']}</b>\n"
         f"Услуга: <b>{data['service']}</b>\n"
-        f"Удобное время: <b>{data['preferred_time']}</b>\n"
+        f"Дата: <b>{data['booking_date']}</b>\n"
+        f"Время: <b>{data['booking_time']}</b>\n"
         f"Комментарий: <b>{comment}</b>"
     )
 
@@ -58,7 +75,8 @@ def admin_request_text(request_id: int, data: dict[str, str], user_id: int, user
         f"Клиент: <b>{data['full_name']}</b>\n"
         f"Телефон: <b>{data['phone']}</b>\n"
         f"Услуга: <b>{data['service']}</b>\n"
-        f"Время: <b>{data['preferred_time']}</b>\n"
+        f"Дата: <b>{data['booking_date']}</b>\n"
+        f"Время: <b>{data['booking_time']}</b>\n"
         f"Комментарий: <b>{comment}</b>\n"
         f"ID пользователя: <code>{user_id}</code>\n"
         f"Имя пользователя: {username_value}"

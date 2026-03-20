@@ -5,5 +5,6 @@ class BookingStates(StatesGroup):
     full_name = State()
     phone = State()
     service = State()
-    preferred_time = State()
+    booking_date = State()
+    booking_time = State()
     comment = State()

@@ -32,7 +32,7 @@ def load_settings() -> Settings:
     return Settings(
         token=token,
         database_dsn=database_dsn,
-        database_enabled=False,  # Временный локальный режим без базы данных
+        database_enabled=bool(database_dsn),
         admins=admins,
     )
 

@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: beauty-bot-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: beauty_bot
+      POSTGRES_USER: beauty_user
+      POSTGRES_PASSWORD: beauty_pass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  bot:
+    build:
+      context: .
+      dockerfile: dockerfile
+    container_name: beauty-bot
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    command: python main.py
+
+volumes:
+  postgres_data:

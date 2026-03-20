@@ -20,7 +20,7 @@ async def main() -> None:
         await db.connect(settings.database_dsn)
         await db.init_schema()
     else:
-        logging.warning("Database is disabled. Booking and admin request flows will be unavailable.")
+        logging.warning("База данных отключена. Бот работает в тестовом режиме.")
 
     bot = Bot(
         token=settings.token,
