@@ -1,4 +1,4 @@
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
+﻿from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
 
 
 def _build_keyboard_rows(items: list[str], row_width: int = 2) -> list[list[KeyboardButton]]:
@@ -52,18 +52,45 @@ def skip_comment_keyboard() -> ReplyKeyboardMarkup:
     )
 
 
-def admin_decision_keyboard(request_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text="Подтвердить",
-                    callback_data=f"request:{request_id}:approve",
-                ),
-                InlineKeyboardButton(
-                    text="Отклонить",
-                    callback_data=f"request:{request_id}:reject",
-                ),
-            ]
-        ]
+def booking_confirmation_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="Подтвердить")],
+            [KeyboardButton(text="Изменить услугу"), KeyboardButton(text="Изменить дату")],
+            [KeyboardButton(text="Изменить время"), KeyboardButton(text="Отменить")],
+        ],
+        resize_keyboard=True,
+        one_time_keyboard=True,
     )
+
+
+def admin_panel_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="Новые заявки")],
+            [KeyboardButton(text="Записи на сегодня")],
+            [KeyboardButton(text="Главное меню")],
+        ],
+        resize_keyboard=True,
+    )
+
+
+def admin_booking_actions_keyboard(booking_id: int, status: str) -> InlineKeyboardMarkup:
+    if status == "new":
+        actions = [
+            InlineKeyboardButton(text="Подтвердить", callback_data=f"admin:{booking_id}:confirm"),
+            InlineKeyboardButton(text="Отклонить", callback_data=f"admin:{booking_id}:reject"),
+            InlineKeyboardButton(text="Перенести", callback_data=f"admin:{booking_id}:reschedule"),
+            InlineKeyboardButton(text="Отменить", callback_data=f"admin:{booking_id}:cancel"),
+        ]
+    else:
+        actions = [
+            InlineKeyboardButton(text="Перенести", callback_data=f"admin:{booking_id}:reschedule"),
+            InlineKeyboardButton(text="Отменить", callback_data=f"admin:{booking_id}:cancel"),
+        ]
+
+    rows = [actions[:2]]
+    if actions[2:]:
+        rows.append(actions[2:])
+
+    return InlineKeyboardMarkup(inline_keyboard=rows)

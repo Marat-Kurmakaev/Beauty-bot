@@ -1,14 +1,23 @@
+﻿from datetime import datetime
+
+
 def _status_label(status: str) -> str:
     labels = {
         "new": "новая",
-        "approved": "подтверждена",
+        "confirmed": "подтверждена",
         "rejected": "отклонена",
+        "cancelled": "отменена",
+        "reschedule": "нужно перенести",
     }
     return labels.get(status, status)
 
 
+def _format_datetime(dt: datetime) -> str:
+    return dt.strftime("%d.%m.%Y %H:%M")
+
+
 START_TEXT = (
-    "Привет. Я бот маникюрного салона.\n"
+    "Привет. Добро пожаловать в салон 'Золотые ручки'.\n"
     "Здесь можно быстро оставить заявку на запись."
 )
 
@@ -17,8 +26,9 @@ HELP_TEXT = (
     "/start - главное меню\n"
     "/help - помощь\n"
     "/book - оставить заявку\n"
-    "/pending - новые заявки (для админа)"
 )
+
+ADMIN_HELP_SUFFIX = "/admin - админ-панель"
 
 ASK_FULL_NAME = "Введите ваше имя:"
 ASK_PHONE = "Введите номер телефона:"
@@ -29,6 +39,7 @@ ASK_COMMENT = (
     "Добавьте комментарий к заявке. "
     "Если он не нужен, нажмите «Пропустить»."
 )
+ASK_CONFIRMATION = "Проверьте заявку и выберите действие:"
 
 NO_AVAILABLE_DATES_TEXT = (
     "Свободных дат пока нет. "
@@ -42,15 +53,36 @@ NO_AVAILABLE_TIMES_TEXT = (
 
 TEST_MODE_TEXT = (
     "Тестовый режим: заявка не сохранена в базу данных. "
-    "Но весь сценарий выбора времени уже работает."
+    "Но весь сценарий записи уже работает."
+)
+
+INVALID_NAME_TEXT = (
+    "Введите корректное имя: не короче 2 символов, "
+    "без цифр и мусорных символов."
+)
+
+INVALID_PHONE_TEXT = (
+    "Введите корректный номер телефона. "
+    "Пример: +79991234567"
+)
+
+BOOKING_CANCELLED_TEXT = "Оформление записи отменено."
+SLOT_BECAME_BUSY_TEXT = (
+    "Это время только что стало недоступно. "
+    "Выберите другой слот."
+)
+
+DB_DISABLED_TEXT = (
+    "База данных отключена. "
+    "Работает только тестовый режим."
 )
 
 
 def booking_created_text(request_id: int) -> str:
     return (
-        f"Заявка создана. "
+        f"Запись создана. "
         f"Номер: <b>#{request_id}</b>. "
-        "Администратор свяжется с вами."
+        "Администратор увидит её в панели."
     )
 
 
@@ -61,38 +93,37 @@ def booking_summary_text(data: dict[str, str]) -> str:
         f"Имя: <b>{data['full_name']}</b>\n"
         f"Телефон: <b>{data['phone']}</b>\n"
         f"Услуга: <b>{data['service']}</b>\n"
-        f"Дата: <b>{data['booking_date']}</b>\n"
+        f"Дата: <b>{data['booking_date_label']}</b>\n"
         f"Время: <b>{data['booking_time']}</b>\n"
         f"Комментарий: <b>{comment}</b>"
     )
 
 
-def admin_request_text(request_id: int, data: dict[str, str], user_id: int, username: str) -> str:
-    username_value = f"@{username}" if username else "-"
-    comment = data.get("comment") or "-"
-    return (
-        f"Новая заявка <b>#{request_id}</b>\n"
-        f"Клиент: <b>{data['full_name']}</b>\n"
-        f"Телефон: <b>{data['phone']}</b>\n"
-        f"Услуга: <b>{data['service']}</b>\n"
-        f"Дата: <b>{data['booking_date']}</b>\n"
-        f"Время: <b>{data['booking_time']}</b>\n"
-        f"Комментарий: <b>{comment}</b>\n"
-        f"ID пользователя: <code>{user_id}</code>\n"
-        f"Имя пользователя: {username_value}"
-    )
-
-
-def pending_request_text(row: dict) -> str:
+def admin_booking_text(row: dict) -> str:
     comment = row.get("comment") or "-"
     username = row.get("username") or "-"
     return (
-        f"Заявка <b>#{row['id']}</b> ({_status_label(row['status'])})\n"
-        f"Имя: <b>{row['full_name']}</b>\n"
+        f"Запись <b>#{row['id']}</b> ({_status_label(row['status'])})\n"
+        f"Клиент: <b>{row['full_name']}</b>\n"
         f"Телефон: <b>{row['phone']}</b>\n"
         f"Услуга: <b>{row['service']}</b>\n"
-        f"Время: <b>{row['preferred_time']}</b>\n"
+        f"Начало: <b>{_format_datetime(row['start_at'])}</b>\n"
+        f"Окончание: <b>{row['end_at'].strftime('%H:%M')}</b>\n"
         f"Комментарий: <b>{comment}</b>\n"
         f"ID пользователя: <code>{row['user_id']}</code>\n"
         f"Имя пользователя: {username}"
     )
+
+
+def admin_status_changed_text(booking_id: int, status: str) -> str:
+    return f"Запись #{booking_id} обновлена: <b>{_status_label(status)}</b>."
+
+
+def client_status_changed_text(booking_id: int, status: str) -> str:
+    messages = {
+        "confirmed": "подтверждена",
+        "rejected": "отклонена",
+        "cancelled": "отменена",
+        "reschedule": "требует переноса, администратор свяжется с вами",
+    }
+    return f"Ваша запись #{booking_id} {messages.get(status, status)}."

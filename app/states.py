@@ -1,4 +1,4 @@
-from aiogram.fsm.state import State, StatesGroup
+﻿from aiogram.fsm.state import State, StatesGroup
 
 
 class BookingStates(StatesGroup):
@@ -8,3 +8,4 @@ class BookingStates(StatesGroup):
     booking_date = State()
     booking_time = State()
     comment = State()
+    confirmation = State()
