@@ -1,4 +1,4 @@
-﻿import re
+import re
 from datetime import date, datetime, time, timedelta
 
 from aiogram import F, Router
@@ -15,6 +15,7 @@ from app.keyboards import (
     main_menu_keyboard,
     services_keyboard,
     skip_comment_keyboard,
+    admin_booking_actions_keyboard,
 )
 from app.states import BookingStates
 from app.texts import (
@@ -34,6 +35,7 @@ from app.texts import (
     TEST_MODE_TEXT,
     booking_created_text,
     booking_summary_text,
+    admin_booking_text,
 )
 
 router = Router()
@@ -380,6 +382,19 @@ async def booking_confirmation(message: Message, state: FSMContext) -> None:
                     booking_date,
                     int(data["service_duration_minutes"]),
                 )
+
+                if not refreshed_times:
+                    available_dates = await _available_dates(
+                        int(data["service_duration_minutes"])
+                    )
+                    await state.update_data(available_dates=available_dates)
+                    await state.set_state(BookingStates.booking_date)
+                    await message.answer(
+                        NO_AVAILABLE_TIMES_TEXT,
+                        reply_markup=booking_dates_keyboard(list(available_dates.keys())),
+                    )
+                    return
+
                 await state.update_data(available_times=refreshed_times)
                 await state.set_state(BookingStates.booking_time)
                 await message.answer(
@@ -392,11 +407,28 @@ async def booking_confirmation(message: Message, state: FSMContext) -> None:
                 booking_created_text(int(row["id"])),
                 reply_markup=main_menu_keyboard(),
             )
-        else:
-            await message.answer(TEST_MODE_TEXT, reply_markup=main_menu_keyboard())
 
+            row_dict = dict(row)
+            for admin_id in settings.admins:
+                try:
+                    await message.bot.send_message(
+                        admin_id,
+                        admin_booking_text(row_dict),
+                        reply_markup=admin_booking_actions_keyboard(
+                            int(row_dict["id"]),
+                            str(row_dict["status"]),
+                        ),
+                    )
+                except Exception:
+                    continue
+
+            await state.clear()
+            return
+
+        await message.answer(TEST_MODE_TEXT, reply_markup=main_menu_keyboard())
         await state.clear()
         return
+
 
     if action == EDIT_SERVICE_TEXT:
         await state.set_state(BookingStates.service)

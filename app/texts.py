@@ -80,9 +80,8 @@ DB_DISABLED_TEXT = (
 
 def booking_created_text(request_id: int) -> str:
     return (
-        f"Запись создана. "
+        f"Ваша заявка отправлена на рассмотрение администратору. "
         f"Номер: <b>#{request_id}</b>. "
-        "Администратор увидит её в панели."
     )
 
 
