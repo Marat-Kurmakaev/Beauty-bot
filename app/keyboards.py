@@ -81,7 +81,6 @@ def admin_booking_actions_keyboard(booking_id: int, status: str) -> InlineKeyboa
             InlineKeyboardButton(text="Подтвердить", callback_data=f"admin:{booking_id}:confirm"),
             InlineKeyboardButton(text="Отклонить", callback_data=f"admin:{booking_id}:reject"),
             InlineKeyboardButton(text="Перенести", callback_data=f"admin:{booking_id}:reschedule"),
-            InlineKeyboardButton(text="Отменить", callback_data=f"admin:{booking_id}:cancel"),
         ]
     else:
         actions = [

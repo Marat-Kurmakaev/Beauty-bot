@@ -117,7 +117,7 @@ async def process_admin_action(callback: CallbackQuery) -> None:
     transitions = {
         "confirm": ("confirmed", ("new",)),
         "reject": ("rejected", ("new",)),
-        "cancel": ("cancelled", ("new", "confirmed")),
+        "cancel": ("cancelled", ("confirmed")),
         "reschedule": ("reschedule", ("new", "confirmed")),
     }
     transition = transitions.get(action)
