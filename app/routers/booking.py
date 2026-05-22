@@ -1,4 +1,5 @@
 import re
+import logging
 from datetime import date, datetime, time, timedelta
 
 from aiogram import F, Router
@@ -39,6 +40,7 @@ from app.texts import (
 )
 
 router = Router()
+logger = logging.getLogger(__name__)
 
 MONTH_NAMES = {
     1: "января",
@@ -420,6 +422,11 @@ async def booking_confirmation(message: Message, state: FSMContext) -> None:
                         ),
                     )
                 except Exception:
+                    logger.exception(
+                        "Failed to send booking %s notification to admin %s",
+                        row_dict["id"],
+                        admin_id,
+                    )
                     continue
 
             await state.clear()

@@ -1,4 +1,5 @@
-﻿from datetime import date
+﻿import logging
+from datetime import date
 
 from aiogram import F, Router
 from aiogram.filters import Command
@@ -15,6 +16,7 @@ from app.texts import (
 )
 
 router = Router()
+logger = logging.getLogger(__name__)
 
 ADMIN_PANEL_TEXT = "Админ-панель. Выберите действие:"
 
@@ -140,7 +142,12 @@ async def process_admin_action(callback: CallbackQuery) -> None:
             client_status_changed_text(int(row["id"]), str(row["status"])),
         )
     except Exception:
-        pass
+        logger.exception(
+            "Failed to notify user %s about booking %s status change to %s",
+            row["user_id"],
+            row["id"],
+            row["status"],
+        )
 
     if callback.message is not None:
         await callback.message.edit_reply_markup(reply_markup=None)
