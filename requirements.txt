@@ -1,5 +1,6 @@
 aiogram>=3.15,<4
 asyncpg>=0.29,<1
 python-decouple>=3.8,<4
+tzdata>=2024.1
 APScheduler>=3.10,<4
 yookassa>=3,<4

@@ -1,6 +1,10 @@
 # Secrets
 .env
 
+# Local agent instructions
+agents.md
+plan.md
+
 # Virtual environments
 .venv/
 venv/

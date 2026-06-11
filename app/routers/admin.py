@@ -1,19 +1,20 @@
 ﻿import logging
-from datetime import date
-
 from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message
 
 from app import db
+from app.booking_statuses import ADMIN_TRANSITIONS
 from app.config import settings
 from app.keyboards import admin_booking_actions_keyboard, admin_panel_keyboard, main_menu_keyboard
+from app.routers.payments import send_booking_invoice
 from app.texts import (
     DB_DISABLED_TEXT,
     admin_booking_text,
     admin_status_changed_text,
     client_status_changed_text,
 )
+from app.time_utils import business_now_naive
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -37,6 +38,7 @@ async def _send_booking_cards(message: Message, rows: list) -> None:
             reply_markup=admin_booking_actions_keyboard(
                 int(row_dict["id"]),
                 str(row_dict["status"]),
+                str(row_dict.get("payment_status", "not_required")),
             ),
         )
 
@@ -80,12 +82,54 @@ async def show_today_bookings(message: Message) -> None:
         await message.answer(DB_DISABLED_TEXT, reply_markup=admin_panel_keyboard())
         return
 
-    rows = await db.get_today_bookings(date.today())
+    rows = await db.get_today_bookings(business_now_naive().date())
     if not rows:
         await message.answer("На сегодня записей нет.", reply_markup=admin_panel_keyboard())
         return
 
     await _send_booking_cards(message, rows)
+
+
+async def _show_filtered_bookings(
+    message: Message,
+    kind: str,
+    empty_text: str,
+) -> None:
+    if not _admin_menu_or_reject(message):
+        await message.answer("Команда доступна только админу.")
+        return
+    if not settings.database_enabled:
+        await message.answer(DB_DISABLED_TEXT, reply_markup=admin_panel_keyboard())
+        return
+
+    rows = await db.get_bookings_by_filter(kind)
+    if not rows:
+        await message.answer(empty_text, reply_markup=admin_panel_keyboard())
+        return
+    await _send_booking_cards(message, rows)
+
+
+@router.message(F.text == "Оплаченные заявки")
+async def show_paid_bookings(message: Message) -> None:
+    await _show_filtered_bookings(message, "paid", "Оплаченных заявок нет.")
+
+
+@router.message(F.text == "Ожидают оплату")
+async def show_pending_payment_bookings(message: Message) -> None:
+    await _show_filtered_bookings(
+        message,
+        "pending_payment",
+        "Броней, ожидающих оплату, нет.",
+    )
+
+
+@router.message(F.text == "Истекшие оплаты")
+async def show_expired_bookings(message: Message) -> None:
+    await _show_filtered_bookings(
+        message,
+        "expired",
+        "Истекших оплат нет.",
+    )
 
 
 @router.message(F.text == "Главное меню")
@@ -116,19 +160,39 @@ async def process_admin_action(callback: CallbackQuery) -> None:
     booking_id = int(parts[1])
     action = parts[2]
 
-    transitions = {
-        "confirm": ("confirmed", ("new",)),
-        "reject": ("rejected", ("new",)),
-        "cancel": ("cancelled", ("confirmed")),
-        "reschedule": ("reschedule", ("new", "confirmed")),
-    }
-    transition = transitions.get(action)
+    if action == "resend_invoice":
+        booking = await db.get_booking(booking_id)
+        if booking is None:
+            await callback.answer("Запись не найдена.", show_alert=True)
+            return
+        try:
+            await send_booking_invoice(callback.bot, dict(booking))
+        except Exception:
+            logger.exception(
+                "Failed to resend invoice for booking %s by admin %s",
+                booking_id,
+                callback.from_user.id,
+            )
+            await callback.answer(
+                "Счет нельзя отправить: бронь истекла или уже обработана.",
+                show_alert=True,
+            )
+            return
+        await callback.answer("Счет отправлен клиенту.")
+        return
+
+    transition = ADMIN_TRANSITIONS.get(action)
     if transition is None:
         await callback.answer("Неизвестное действие.", show_alert=True)
         return
 
     new_status, allowed_from = transition
-    row = await db.update_booking_status(booking_id, new_status, allowed_from)
+    row = await db.update_booking_status(
+        booking_id,
+        new_status,
+        allowed_from,
+        require_paid=action == "confirm",
+    )
     if row is None:
         await callback.answer(
             "Запись уже была изменена или недоступна.",
@@ -139,7 +203,11 @@ async def process_admin_action(callback: CallbackQuery) -> None:
     try:
         await callback.bot.send_message(
             int(row["user_id"]),
-            client_status_changed_text(int(row["id"]), str(row["status"])),
+            client_status_changed_text(
+                int(row["id"]),
+                str(row["status"]),
+                str(row["payment_status"]),
+            ),
         )
     except Exception:
         logger.exception(

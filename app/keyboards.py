@@ -68,6 +68,11 @@ def admin_panel_keyboard() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="Новые заявки")],
+            [
+                KeyboardButton(text="Оплаченные заявки"),
+                KeyboardButton(text="Ожидают оплату"),
+            ],
+            [KeyboardButton(text="Истекшие оплаты")],
             [KeyboardButton(text="Записи на сегодня")],
             [KeyboardButton(text="Главное меню")],
         ],
@@ -75,18 +80,76 @@ def admin_panel_keyboard() -> ReplyKeyboardMarkup:
     )
 
 
-def admin_booking_actions_keyboard(booking_id: int, status: str) -> InlineKeyboardMarkup:
-    if status == "new":
-        actions = [
-            InlineKeyboardButton(text="Подтвердить", callback_data=f"admin:{booking_id}:confirm"),
-            InlineKeyboardButton(text="Отклонить", callback_data=f"admin:{booking_id}:reject"),
-            InlineKeyboardButton(text="Перенести", callback_data=f"admin:{booking_id}:reschedule"),
+def payment_booking_keyboard(booking_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="Отправить счет снова",
+                    callback_data=f"payment:{booking_id}:retry",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text="Отменить бронь",
+                    callback_data=f"payment:{booking_id}:cancel",
+                )
+            ],
         ]
-    else:
+    )
+
+
+def admin_booking_actions_keyboard(
+    booking_id: int,
+    status: str,
+    payment_status: str = "not_required",
+) -> InlineKeyboardMarkup | None:
+    if status == "pending_payment":
+        actions = [
+            InlineKeyboardButton(
+                text="Отправить счет повторно",
+                callback_data=f"admin:{booking_id}:resend_invoice",
+            ),
+            InlineKeyboardButton(
+                text="Отменить",
+                callback_data=f"admin:{booking_id}:cancel",
+            ),
+        ]
+    elif status == "new":
+        actions = []
+        if payment_status in ("paid", "not_required"):
+            actions.append(
+                InlineKeyboardButton(
+                    text="Подтвердить",
+                    callback_data=f"admin:{booking_id}:confirm",
+                )
+            )
+        actions.extend(
+            [
+                InlineKeyboardButton(
+                    text="Отклонить",
+                    callback_data=f"admin:{booking_id}:reject",
+                ),
+                InlineKeyboardButton(
+                    text="Перенести",
+                    callback_data=f"admin:{booking_id}:reschedule",
+                ),
+            ]
+        )
+    elif status in ("paid", "confirmed", "reschedule"):
         actions = [
             InlineKeyboardButton(text="Перенести", callback_data=f"admin:{booking_id}:reschedule"),
             InlineKeyboardButton(text="Отменить", callback_data=f"admin:{booking_id}:cancel"),
         ]
+    elif status == "payment_failed":
+        actions = [
+            InlineKeyboardButton(
+                text="Отменить",
+                callback_data=f"admin:{booking_id}:cancel",
+            )
+        ]
+    else:
+        return None
 
     rows = [actions[:2]]
     if actions[2:]:

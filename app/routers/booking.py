@@ -14,10 +14,13 @@ from app.keyboards import (
     booking_dates_keyboard,
     booking_times_keyboard,
     main_menu_keyboard,
+    payment_booking_keyboard,
     services_keyboard,
     skip_comment_keyboard,
     admin_booking_actions_keyboard,
 )
+from app.routers.payments import send_booking_invoice
+from app.services import SERVICES
 from app.states import BookingStates
 from app.texts import (
     ASK_BOOKING_DATE,
@@ -37,7 +40,10 @@ from app.texts import (
     booking_created_text,
     booking_summary_text,
     admin_booking_text,
+    INVOICE_SEND_FAILED_TEXT,
+    pending_booking_text,
 )
+from app.time_utils import business_now_naive, payment_deadline_from
 
 router = Router()
 logger = logging.getLogger(__name__)
@@ -55,12 +61,6 @@ MONTH_NAMES = {
     10: "октября",
     11: "ноября",
     12: "декабря",
-}
-
-SERVICES = {
-    "Маникюр": 60,
-    "Маникюр + покрытие": 90,
-    "Снятие + маникюр + покрытие": 120,
 }
 
 WORK_START = time(hour=10, minute=0)
@@ -106,7 +106,7 @@ def _validate_phone(value: str) -> str | None:
 
 
 def _format_date_label(day: date) -> str:
-    today = date.today()
+    today = business_now_naive().date()
     base = f"{day.day} {MONTH_NAMES[day.month]}"
     if day == today:
         return f"Сегодня, {base}"
@@ -136,7 +136,7 @@ def _is_slot_busy(
 
 async def _available_slots_for_day(day: date, duration_minutes: int) -> list[str]:
     slots: list[str] = []
-    now = datetime.now()
+    now = business_now_naive()
     current = datetime.combine(day, WORK_START)
     end_of_day = datetime.combine(day, WORK_END)
     busy_windows = await _busy_windows_for_day(day)
@@ -153,8 +153,9 @@ async def _available_slots_for_day(day: date, duration_minutes: int) -> list[str
 
 async def _available_dates(duration_minutes: int) -> dict[str, str]:
     dates: dict[str, str] = {}
+    today = business_now_naive().date()
     for offset in range(LOOKAHEAD_DAYS):
-        day = date.today() + timedelta(days=offset)
+        day = today + timedelta(days=offset)
         if await _available_slots_for_day(day, duration_minutes):
             dates[_format_date_label(day)] = day.isoformat()
     return dates
@@ -229,7 +230,8 @@ async def booking_service(message: Message, state: FSMContext) -> None:
         )
         return
 
-    available_dates = await _available_dates(SERVICES[service_name])
+    service = SERVICES[service_name]
+    available_dates = await _available_dates(service.duration_minutes)
     if not available_dates:
         await message.answer(
             NO_AVAILABLE_DATES_TEXT,
@@ -240,7 +242,9 @@ async def booking_service(message: Message, state: FSMContext) -> None:
 
     await state.update_data(
         service=service_name,
-        service_duration_minutes=SERVICES[service_name],
+        service_duration_minutes=service.duration_minutes,
+        price_amount=service.price_amount,
+        currency=service.currency,
         available_dates=available_dates,
     )
     await state.set_state(BookingStates.booking_date)
@@ -367,18 +371,27 @@ async def booking_confirmation(message: Message, state: FSMContext) -> None:
             return
 
         if settings.database_enabled:
-            row = await db.create_booking(
-                user_id=message.from_user.id,
-                username=message.from_user.username,
-                full_name=data["full_name"],
-                phone=data["phone"],
-                service=data["service"],
-                service_duration_minutes=int(data["service_duration_minutes"]),
-                booking_date=booking_date,
-                start_at=start_at,
-                end_at=end_at,
-                comment=data.get("comment") or None,
-            )
+            common_booking_data = {
+                "user_id": message.from_user.id,
+                "username": message.from_user.username,
+                "full_name": data["full_name"],
+                "phone": data["phone"],
+                "service": data["service"],
+                "service_duration_minutes": int(data["service_duration_minutes"]),
+                "booking_date": booking_date,
+                "start_at": start_at,
+                "end_at": end_at,
+                "comment": data.get("comment") or None,
+                "price_amount": int(data["price_amount"]),
+                "currency": data["currency"],
+            }
+            if settings.payments_enabled:
+                row = await db.create_pending_booking(
+                    **common_booking_data,
+                    payment_deadline_at=payment_deadline_from(),
+                )
+            else:
+                row = await db.create_booking(**common_booking_data)
             if row is None:
                 refreshed_times = await _available_slots_for_day(
                     booking_date,
@@ -405,12 +418,30 @@ async def booking_confirmation(message: Message, state: FSMContext) -> None:
                 )
                 return
 
+            row_dict = dict(row)
+            if settings.payments_enabled:
+                await message.answer(
+                    pending_booking_text(row_dict),
+                    reply_markup=payment_booking_keyboard(int(row["id"])),
+                )
+                try:
+                    await send_booking_invoice(message.bot, row_dict)
+                except Exception:
+                    logger.exception(
+                        "Failed to send invoice for booking %s",
+                        row_dict["id"],
+                    )
+                    await message.answer(
+                        INVOICE_SEND_FAILED_TEXT,
+                        reply_markup=payment_booking_keyboard(int(row["id"])),
+                    )
+                await state.clear()
+                return
+
             await message.answer(
                 booking_created_text(int(row["id"])),
                 reply_markup=main_menu_keyboard(),
             )
-
-            row_dict = dict(row)
             for admin_id in settings.admins:
                 try:
                     await message.bot.send_message(
@@ -419,6 +450,7 @@ async def booking_confirmation(message: Message, state: FSMContext) -> None:
                         reply_markup=admin_booking_actions_keyboard(
                             int(row_dict["id"]),
                             str(row_dict["status"]),
+                            str(row_dict["payment_status"]),
                         ),
                     )
                 except Exception:
